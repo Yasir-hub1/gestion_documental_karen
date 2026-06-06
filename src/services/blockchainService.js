@@ -3,17 +3,23 @@ const { createBlockchainBreaker } = require("./circuitBreaker");
 const { redis } = require("../config/redis");
 const Contract = require("../models/Contract");
 const logger = require("../config/logger");
+const { waitForTransaction } = require("../utils/txConfirmations");
+const {
+  existeContrato,
+  verificarContratoOnChain,
+  obtenerRegistroOnChain
+} = require("./contractHelpers");
 
-const CONFIRMATIONS = parseInt(process.env.TX_CONFIRMATIONS) || 2;
 const CACHE_TTL = parseInt(process.env.CACHE_TTL_SECONDS) || 3600;
 
 async function _registrarEnBlockchain(contratoId, hashDocumento) {
   const contract = getContract();
+  const provider = getProvider();
   const tx = await contract.registrarContrato(contratoId, hashDocumento);
 
   logger.info(`Tx enviada: ${tx.hash}`);
 
-  const receipt = await tx.wait(CONFIRMATIONS);
+  const receipt = await waitForTransaction(tx, provider);
 
   return {
     txHash: receipt.hash,
@@ -61,21 +67,20 @@ async function verificarContrato(contratoId, hashDocumento) {
     return { valido, fuente: "database", contratoId };
   }
 
-  const contract = getContract();
-  const existe = await contract.existeContrato(contratoId);
-  if (!existe) {
+  const onChainExists = await existeContrato(contratoId);
+  if (!onChainExists) {
     return { valido: false, fuente: "blockchain", contratoId, error: "No registrado" };
   }
 
-  const esValido = await contract.verificarContrato.staticCall(contratoId, hashDocumento);
+  const esValido = await verificarContratoOnChain(contratoId, hashDocumento);
   await cacheHash(contratoId, hashDocumento);
 
   return { valido: esValido, fuente: "blockchain", contratoId };
 }
 
 async function obtenerRegistroBlockchain(contratoId) {
-  const contract = getContract();
-  const [hashDocumento, timestamp, registradoPor] = await contract.obtenerRegistro(contratoId);
+  const { getProvider } = require("../config/blockchain");
+  const [hashDocumento, timestamp, registradoPor] = await obtenerRegistroOnChain(contratoId);
   return {
     contratoId,
     hashDocumento,

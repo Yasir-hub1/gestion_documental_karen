@@ -8,9 +8,7 @@ const required = [
   "DB_USER",
   "DB_PASSWORD",
   "REDIS_HOST",
-  "AWS_ACCESS_KEY_ID",
-  "AWS_SECRET_ACCESS_KEY",
-  "S3_BUCKET_CONTRACTS"
+  "PINATA_JWT"
 ];
 
 const ETH_ADDRESS_REGEX = /^0x[a-fA-F0-9]{40}$/;

@@ -9,6 +9,7 @@
     "compile": "npx hardhat compile",
     "deploy:local": "npx hardhat run scripts/deploy.js --network localhost",
     "deploy:sepolia": "npx hardhat run scripts/deploy.js --network sepolia",
+    "setup:local": "node scripts/setupLocal.js",
     "check:wallet": "node scripts/checkWallet.js",
     "token": "node scripts/generateToken.js",
     "node:local": "npx hardhat node",
@@ -24,9 +25,6 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1063.0",
-    "@aws-sdk/lib-storage": "^3.1063.0",
-    "@aws-sdk/s3-request-presigner": "^3.1063.0",
     "axios": "^1.17.0",
     "bull": "^4.16.5",
     "cors": "^2.8.6",

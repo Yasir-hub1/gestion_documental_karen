@@ -20,15 +20,15 @@ const Contract = sequelize.define(
       allowNull: false,
       field: "hash_documento"
     },
-    s3Key: {
-      type: DataTypes.STRING(500),
+    ipfsCid: {
+      type: DataTypes.STRING(100),
       allowNull: false,
-      field: "s3_key"
+      field: "ipfs_cid"
     },
-    s3Url: {
+    ipfsUrl: {
       type: DataTypes.TEXT,
       allowNull: true,
-      field: "s3_url"
+      field: "ipfs_url"
     },
     txHash: {
       type: DataTypes.STRING(66),

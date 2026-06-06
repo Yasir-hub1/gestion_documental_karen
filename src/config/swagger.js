@@ -7,7 +7,7 @@ const options = {
       title: "Blockchain Service API",
       version: "1.0.0",
       description:
-        "Microservicio Blockchain para el Sistema Rent a Car. Registra hashes SHA-256 de contratos en Ethereum, almacena PDFs en S3 y mantiene consistencia eventual en PostgreSQL."
+        "Microservicio Blockchain para el Sistema Rent a Car. Registra hashes SHA-256 de contratos en Ethereum, almacena PDFs en IPFS (Pinata) y mantiene consistencia eventual en PostgreSQL."
     },
     servers: [
       {
@@ -57,8 +57,9 @@ const options = {
               properties: {
                 contratoId: { type: "string", format: "uuid" },
                 hashDocumento: { type: "string", minLength: 64, maxLength: 64 },
-                s3Key: { type: "string" },
-                downloadUrl: { type: "string", format: "uri" },
+                ipfsCid: { type: "string", description: "CID del documento en IPFS" },
+                ipfsUrl: { type: "string", format: "uri", description: "URL del gateway Pinata" },
+                downloadUrl: { type: "string", format: "uri", description: "Alias de ipfsUrl" },
                 txHash: { type: "string", nullable: true },
                 blockNumber: { type: "integer", nullable: true },
                 status: {
@@ -152,7 +153,7 @@ const options = {
       "/api/contracts/register": {
         post: {
           tags: ["Contracts"],
-          summary: "Registrar contrato PDF en S3 y blockchain",
+          summary: "Registrar contrato PDF en IPFS y blockchain",
           security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
@@ -273,7 +274,7 @@ const options = {
           security: [{ bearerAuth: [] }],
           parameters: [
             { name: "contratoId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
-            { name: "recalculate", in: "query", schema: { type: "boolean", default: false }, description: "Descargar PDF de S3 y recalcular hash" }
+            { name: "recalculate", in: "query", schema: { type: "boolean", default: false }, description: "Descargar PDF de IPFS y recalcular hash" }
           ],
           responses: {
             200: {

@@ -2,7 +2,7 @@ const multer = require("multer");
 const { StatusCodes } = require("http-status-codes");
 const { hashBuffer } = require("../services/hashService");
 const blockchainSvc = require("../services/blockchainService");
-const s3Svc = require("../services/s3Service");
+const ipfsSvc = require("../services/ipfsService");
 const { encolarRegistro } = require("../services/queueService");
 const Contract = require("../models/Contract");
 const { sequelize } = require("../config/database");
@@ -51,13 +51,15 @@ const registerContract = [
       }
 
       const hashDocumento = hashBuffer(pdfBuffer);
-      const { key: s3Key } = await s3Svc.uploadContract(pdfBuffer, contratoId);
+      const { cid: ipfsCid, url: ipfsUrl } = await ipfsSvc.uploadContract(pdfBuffer, contratoId);
+      logger.info(`PDF subido a IPFS: ${ipfsCid}`);
 
       const record = await Contract.create(
         {
           contratoId,
           hashDocumento,
-          s3Key,
+          ipfsCid,
+          ipfsUrl,
           clienteId,
           vehiculoId,
           reservaId,
@@ -87,15 +89,14 @@ const registerContract = [
         logger.warn(`Contrato ${contratoId} encolado para reintento`);
       }
 
-      const downloadUrl = await s3Svc.getSignedDownloadUrl(s3Key);
-
       return res.status(StatusCodes.CREATED).json({
         message: "Contrato registrado exitosamente",
         data: {
           contratoId,
           hashDocumento,
-          s3Key,
-          downloadUrl,
+          ipfsCid,
+          ipfsUrl,
+          downloadUrl: ipfsUrl,
           txHash: bcResult.txHash || null,
           blockNumber: bcResult.blockNumber || null,
           status: bcResult.success ? "CONFIRMED" : "PENDING_BLOCKCHAIN"
@@ -124,7 +125,7 @@ async function verifyContract(req, res, next) {
     let hashToVerify = record.hashDocumento;
 
     if (recalculate === "true") {
-      const pdfBuffer = await s3Svc.downloadContract(record.s3Key);
+      const pdfBuffer = await ipfsSvc.downloadContract(record.ipfsCid);
       hashToVerify = hashBuffer(pdfBuffer);
     }
 
@@ -172,11 +173,13 @@ async function getContract(req, res, next) {
       });
     }
 
-    const downloadUrl = await s3Svc.getSignedDownloadUrl(record.s3Key);
+    const downloadUrl = record.ipfsUrl || ipfsSvc.getPublicUrl(record.ipfsCid);
 
     const response = {
       contratoId: record.contratoId,
       hashDocumento: record.hashDocumento,
+      ipfsCid: record.ipfsCid,
+      ipfsUrl: downloadUrl,
       status: record.status,
       txHash: record.txHash,
       blockNumber: record.blockNumber,

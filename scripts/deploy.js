@@ -1,30 +1,31 @@
-const fs = require("fs");
-const path = require("path");
 const hre = require("hardhat");
+const { updateEnvVars } = require("./envUtils");
 
-function updateEnvContractAddress(address) {
-  const envPath = path.join(__dirname, "../.env");
-  let content = fs.readFileSync(envPath, "utf8");
+const HARDHAT_ACCOUNT_0 =
+  "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 
-  if (/^CONTRACT_ADDRESS=.*/m.test(content)) {
-    content = content.replace(/^CONTRACT_ADDRESS=.*/m, `CONTRACT_ADDRESS=${address}`);
-  } else {
-    content += `\nCONTRACT_ADDRESS=${address}\n`;
+const NETWORK_ENV = {
+  localhost: {
+    RPC_URL: "http://127.0.0.1:8545",
+    CHAIN_ID: "31337",
+    PRIVATE_KEY: HARDHAT_ACCOUNT_0,
+    TX_CONFIRMATIONS: "1"
+  },
+  sepolia: {
+    CHAIN_ID: "11155111"
   }
-
-  fs.writeFileSync(envPath, content);
-  console.log("CONTRACT_ADDRESS actualizado en .env");
-}
+};
 
 async function main() {
+  const networkName = hre.network.name;
   const [signer] = await hre.ethers.getSigners();
   const balance = await hre.ethers.provider.getBalance(signer.address);
 
-  console.log("Red:", hre.network.name);
+  console.log("Red:", networkName);
   console.log("Wallet:", signer.address);
   console.log("Saldo:", hre.ethers.formatEther(balance), "ETH");
 
-  if (balance === 0n) {
+  if (networkName !== "localhost" && balance === 0n) {
     console.error("\nSin saldo en Sepolia. Obtén ETH gratis en:");
     console.error("  https://www.alchemy.com/faucets/ethereum-sepolia");
     console.error(`  Envia a: ${signer.address}`);
@@ -37,10 +38,21 @@ async function main() {
   await contrato.waitForDeployment();
 
   const address = await contrato.getAddress();
-  console.log(`\nContrato desplegado en: ${address}`);
-  console.log(`Ver en Etherscan: https://sepolia.etherscan.io/address/${address}`);
+  const networkConfig = NETWORK_ENV[networkName] || {};
 
-  updateEnvContractAddress(address);
+  updateEnvVars({
+    CONTRACT_ADDRESS: address,
+    ...networkConfig
+  });
+
+  console.log(`\nContrato desplegado en: ${address}`);
+
+  if (networkName === "localhost") {
+    console.log("Red local configurada en .env (RPC_URL, CHAIN_ID, PRIVATE_KEY, CONTRACT_ADDRESS)");
+  } else {
+    console.log(`Ver en Etherscan: https://sepolia.etherscan.io/address/${address}`);
+    console.log("CONTRACT_ADDRESS y CHAIN_ID actualizados en .env");
+  }
 }
 
 main().catch((error) => {

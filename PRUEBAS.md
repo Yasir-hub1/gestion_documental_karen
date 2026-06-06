@@ -61,7 +61,7 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 
 ## Paso 2 — Flujo completo de prueba
 
-### 2.1 Registrar un contrato (PDF → S3 → blockchain)
+### 2.1 Registrar un contrato (PDF → IPFS → blockchain)
 
 Necesitas un archivo PDF. Puedes usar cualquiera, por ejemplo `contrato.pdf`.
 
@@ -96,7 +96,7 @@ Estados posibles:
 - `CONFIRMED` — registrado en blockchain
 - `PENDING_BLOCKCHAIN` — guardado en DB, reintento en cola
 
-> **Nota S3:** el registro sube el PDF a AWS. Si las credenciales S3 del `.env` no son validas, este paso fallara. Para pruebas solo de blockchain/DB puedes usar credenciales AWS reales o un bucket de prueba.
+> **Nota IPFS:** el registro sube el PDF a Pinata. Configura `PINATA_JWT` en `.env`. Si ya tenias datos con columnas S3, ejecuta `migrations/002_s3_to_ipfs.sql`.
 
 ---
 
@@ -123,7 +123,7 @@ curl http://localhost:3005/api/contracts/550e8400-e29b-41d4-a716-446655440001/ve
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Recalcular hash descargando el PDF de S3:
+Recalcular hash descargando el PDF de IPFS:
 
 ```bash
 curl "http://localhost:3005/api/contracts/550e8400-e29b-41d4-a716-446655440001/verify?recalculate=true" \
@@ -179,7 +179,7 @@ curl http://localhost:3005/api/contracts/pending \
 | `FORBIDDEN` | Token expirado o `JWT_SECRET` distinto | Regenerar token con el `.env` actual |
 | `ALREADY_EXISTS` | Mismo `contratoId` registrado | Usar un UUID nuevo |
 | `VALIDATION_ERROR` | `contratoId` no es UUID valido | Usar formato `550e8400-e29b-41d4-a716-446655440000` |
-| Error S3 / AWS | Credenciales o bucket invalidos | Configurar `AWS_*` y `S3_BUCKET_CONTRACTS` |
+| Error IPFS / Pinata | `PINATA_JWT` invalido o gateway privado sin key | Configurar Pinata en `.env` |
 | Blockchain falla | Hardhat node apagado | `npm run node:local` + `npm run deploy:local` |
 
 ---

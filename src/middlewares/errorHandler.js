@@ -8,6 +8,21 @@ function errorHandler(err, req, res, next) {
     method: req.method
   });
 
+  if (err.message?.includes("Pinata") || err.message?.includes("IPFS")) {
+    return res.status(StatusCodes.BAD_GATEWAY).json({
+      error: "IPFS_ERROR",
+      message: "Error al interactuar con IPFS/Pinata",
+      detail: err.message
+    });
+  }
+
+  if (err.code === "CONTRACT_NOT_DEPLOYED" || err.name === "ContractNotDeployedError") {
+    return res.status(StatusCodes.SERVICE_UNAVAILABLE).json({
+      error: "BLOCKCHAIN_CONFIG_ERROR",
+      message: err.message
+    });
+  }
+
   if (err.code && err.code.startsWith("CALL_EXCEPTION")) {
     return res.status(StatusCodes.BAD_GATEWAY).json({
       error: "BLOCKCHAIN_ERROR",
