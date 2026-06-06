@@ -1,0 +1,59 @@
+version: "3.9"
+
+services:
+
+  blockchain-service:
+    build: .
+    ports:
+      - "3005:3005"
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - rentacar-network
+
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: blockchain_db
+      POSTGRES_USER: blockchain_user
+      POSTGRES_PASSWORD: blockchain_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blockchain_user -d blockchain_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - rentacar-network
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --save 60 1 --loglevel warning
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - rentacar-network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  rentacar-network:
+    driver: bridge

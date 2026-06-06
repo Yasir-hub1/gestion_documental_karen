@@ -1,0 +1,62 @@
+{
+  "name": "blockchain-service",
+  "version": "1.0.0",
+  "description": "Microservicio Blockchain — Sistema Rent a Car",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "dev": "nodemon src/app.js",
+    "compile": "npx hardhat compile",
+    "deploy:local": "npx hardhat run scripts/deploy.js --network localhost",
+    "deploy:sepolia": "npx hardhat run scripts/deploy.js --network sepolia",
+    "check:wallet": "node scripts/checkWallet.js",
+    "token": "node scripts/generateToken.js",
+    "node:local": "npx hardhat node",
+    "migrate": "psql -f migrations/001_create_contracts_table.sql",
+    "test": "jest --forceExit --detectOpenHandles"
+  },
+  "keywords": [
+    "blockchain",
+    "ethereum",
+    "microservice",
+    "rent-a-car"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1063.0",
+    "@aws-sdk/lib-storage": "^3.1063.0",
+    "@aws-sdk/s3-request-presigner": "^3.1063.0",
+    "axios": "^1.17.0",
+    "bull": "^4.16.5",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "ethers": "^6.16.0",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.5.2",
+    "express-validator": "^7.3.2",
+    "helmet": "^8.2.0",
+    "http-status-codes": "^2.3.0",
+    "ioredis": "^5.11.1",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.11.0",
+    "multer": "^2.1.1",
+    "opossum": "^9.0.0",
+    "pg": "^8.21.0",
+    "pg-hstore": "^2.3.4",
+    "redis": "^6.0.0",
+    "sequelize": "^6.37.8",
+    "swagger-jsdoc": "^6.3.0",
+    "swagger-ui-express": "^5.0.1",
+    "uuid": "^14.0.0",
+    "winston": "^3.19.0"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-ethers": "^3.0.8",
+    "@nomicfoundation/hardhat-toolbox": "^4.0.0",
+    "hardhat": "^2.22.17",
+    "jest": "^30.4.2",
+    "nodemon": "^3.1.14",
+    "supertest": "^7.2.2"
+  }
+}
