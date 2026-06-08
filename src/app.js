@@ -1,4 +1,5 @@
 require("dotenv").config();
+const http = require("http");
 const express = require("express");
 const helmet = require("helmet");
 const cors = require("cors");
@@ -10,7 +11,7 @@ const { connectDB, sequelize } = require("./config/database");
 const { connectBlockchain } = require("./config/blockchain");
 const { connectRedis } = require("./config/redis");
 const swaggerSpec = require("./config/swagger");
-const contractRoutes = require("./routes/contractRoutes");
+const { mountGraphQL } = require("./graphql");
 const { healthCheck } = require("./controllers/healthController");
 const errorHandler = require("./middlewares/errorHandler");
 
@@ -20,8 +21,9 @@ async function bootstrap() {
   validateEnv();
 
   const app = express();
+  const httpServer = http.createServer(app);
 
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.use(cors({ origin: process.env.ALLOWED_ORIGINS?.split(",") || "*" }));
 
   app.use(
@@ -32,27 +34,29 @@ async function bootstrap() {
     })
   );
 
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "25mb" }));
   app.use(morgan("combined"));
 
   app.get("/health", healthCheck);
   app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
   app.get("/api-docs.json", (req, res) => res.json(swaggerSpec));
-  app.use("/api/contracts", contractRoutes);
-
-  app.use((req, res) => res.status(404).json({ error: "NOT_FOUND" }));
-  app.use(errorHandler);
 
   await connectDB();
   await sequelize.sync({ alter: process.env.NODE_ENV === "development" });
   await connectBlockchain();
   await connectRedis();
 
+  await mountGraphQL(app);
+
+  app.use((req, res) => res.status(404).json({ error: "NOT_FOUND" }));
+  app.use(errorHandler);
+
   const PORT = parseInt(process.env.PORT) || 3005;
-  app.listen(PORT, () => {
+  httpServer.listen(PORT, () => {
     console.log(`Blockchain Service corriendo en puerto ${PORT}`);
     console.log(`Entorno: ${process.env.NODE_ENV}`);
-    console.log(`Swagger UI: http://localhost:${PORT}/api-docs`);
+    console.log(`GraphQL:   http://localhost:${PORT}/graphql`);
+    console.log(`Swagger:   http://localhost:${PORT}/api-docs`);
   });
 }
 

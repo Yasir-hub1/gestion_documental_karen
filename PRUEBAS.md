@@ -1,199 +1,308 @@
-# Guia de pruebas — Blockchain Service
+# Guia de pruebas — Blockchain Service (GraphQL)
 
-Servicio en `http://localhost:3005` · Swagger: `http://localhost:3005/api-docs`
+Servicio en `http://localhost:3005`
 
----
-
-## Por que sale `UNAUTHORIZED`
-
-Todos los endpoints bajo `/api/contracts` exigen un **JWT** en el header:
-
-```
-Authorization: Bearer <token>
-```
-
-Sin ese header (o con token invalido) la API responde:
-
-```json
-{ "error": "UNAUTHORIZED", "message": "Token de autorizacion requerido" }
-```
-
-El unico endpoint **sin auth** es `GET /health`.
+| Recurso | URL |
+|---------|-----|
+| GraphQL API | `POST /graphql` |
+| Apollo Sandbox | `GET /graphql` |
+| Swagger (health + docs) | `/api-docs` |
+| Health REST | `GET /health` |
 
 ---
 
-## Paso 0 — Servicios activos
+## Autenticacion
 
-Antes de probar, verifica que esten corriendo:
-
-| Servicio | Comando |
-|----------|---------|
-| Hardhat (blockchain local) | `npm run node:local` |
-| API | `npm run dev` |
-| PostgreSQL | corriendo en puerto 5432 |
-| Redis | corriendo en puerto 6379 |
-
-Comprueba salud:
-
-```bash
-curl http://localhost:3005/health
-```
-
----
-
-## Paso 1 — Generar token JWT
-
-El token debe firmarse con el mismo `JWT_SECRET` de tu `.env`.
+Todas las operaciones GraphQL requieren JWT:
 
 ```bash
 npm run token
 ```
 
-Copia el token que imprime. Ejemplo de uso:
-
+Header en cada request:
 ```
-Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+Authorization: Bearer <token>
 ```
 
-> En **Swagger** (`/api-docs`): clic en **Authorize** → pega el token (sin la palabra `Bearer`).
+En **Apollo Sandbox** (`/graphql`): pestaña Headers → `{"Authorization":"Bearer <token>"}`
 
 ---
 
-## Paso 2 — Flujo completo de prueba
+## Mutations
 
-### 2.1 Registrar un contrato (PDF → IPFS → blockchain)
+### Registrar contrato
 
-Necesitas un archivo PDF. Puedes usar cualquiera, por ejemplo `contrato.pdf`.
+El PDF se envia como **base64** en `pdfBase64`.
 
 ```bash
-TOKEN=$(npm run token --silent 2>/dev/null | tail -1)
+# Generar base64 del PDF (macOS/Linux)
+PDF_B64=$(base64 -i contrato.pdf)
 
-curl -X POST http://localhost:3005/api/contracts/register \
+curl -X POST http://localhost:3005/graphql \
+  -H "Content-Type: application/json" \
   -H "Authorization: Bearer $TOKEN" \
-  -F "pdf=@contrato.pdf" \
-  -F "contratoId=550e8400-e29b-41d4-a716-446655440001" \
-  -F "clienteId=cliente_001" \
-  -F "vehiculoId=vehiculo_001" \
-  -F "reservaId=reserva_001"
+  -d "{
+    \"query\": \"mutation(\$input: RegisterContractInput!) { registerContract(input: \$input) { message contract { contratoId hashDocumento ipfsCid ipfsUrl downloadUrl status txHash blockNumber } } }\",
+    \"variables\": {
+      \"input\": {
+        \"contratoId\": \"550e8400-e29b-41d4-a716-446655440010\",
+        \"clienteId\": \"cliente_001\",
+        \"vehiculoId\": \"vehiculo_001\",
+        \"reservaId\": \"reserva_001\",
+        \"pdfBase64\": \"$PDF_B64\"
+      }
+    }
+  }"
 ```
 
-**Respuesta esperada (201):**
+### Verificar integridad
 
-```json
-{
-  "message": "Contrato registrado exitosamente",
-  "data": {
-    "contratoId": "550e8400-e29b-41d4-a716-446655440001",
-    "hashDocumento": "a3f5d2...",
-    "status": "CONFIRMED",
-    "txHash": "0x...",
-    "downloadUrl": "https://..."
+```graphql
+mutation {
+  verifyContract(contratoId: "550e8400-e29b-41d4-a716-446655440010", recalculate: false) {
+    message
+    integro
+    fuente
+    hashDocumento
+    txHash
+    verificadoEn
   }
 }
 ```
 
-Estados posibles:
-- `CONFIRMED` — registrado en blockchain
-- `PENDING_BLOCKCHAIN` — guardado en DB, reintento en cola
-
-> **Nota IPFS:** el registro sube el PDF a Pinata. Configura `PINATA_JWT` en `.env`. Si ya tenias datos con columnas S3, ejecuta `migrations/002_s3_to_ipfs.sql`.
-
 ---
 
-### 2.2 Consultar un contrato
+## Queries
 
-```bash
-curl http://localhost:3005/api/contracts/550e8400-e29b-41d4-a716-446655440001 \
-  -H "Authorization: Bearer $TOKEN"
+### Obtener contrato
+
+```graphql
+query {
+  contract(contratoId: "550e8400-e29b-41d4-a716-446655440010", includeBlockchain: true) {
+    contratoId
+    hashDocumento
+    ipfsCid
+    downloadUrl
+    status
+    txHash
+    clienteId
+    vehiculoId
+    reservaId
+    blockchain {
+      hashDocumento
+      registradoPor
+      red
+    }
+  }
+}
 ```
 
-Con datos de blockchain:
+### Listar contratos
 
-```bash
-curl "http://localhost:3005/api/contracts/550e8400-e29b-41d4-a716-446655440001?includeBlockchain=true" \
-  -H "Authorization: Bearer $TOKEN"
+```graphql
+query {
+  contracts(filter: { status: CONFIRMED }, page: 1, limit: 10) {
+    nodes {
+      contratoId
+      status
+      ipfsCid
+      downloadUrl
+    }
+    pagination {
+      total
+      page
+      totalPages
+    }
+  }
+}
 ```
 
----
+### Pendientes blockchain
 
-### 2.3 Verificar integridad del documento
-
-```bash
-curl http://localhost:3005/api/contracts/550e8400-e29b-41d4-a716-446655440001/verify \
-  -H "Authorization: Bearer $TOKEN"
-```
-
-Recalcular hash descargando el PDF de IPFS:
-
-```bash
-curl "http://localhost:3005/api/contracts/550e8400-e29b-41d4-a716-446655440001/verify?recalculate=true" \
-  -H "Authorization: Bearer $TOKEN"
-```
-
-- **200** → documento integro (`integro: true`)
-- **409** → hash no coincide (`integro: false`)
-
----
-
-### 2.4 Listar contratos
-
-```bash
-curl "http://localhost:3005/api/contracts?page=1&limit=10" \
-  -H "Authorization: Bearer $TOKEN"
-```
-
-Filtrar por estado:
-
-```bash
-curl "http://localhost:3005/api/contracts?status=CONFIRMED" \
-  -H "Authorization: Bearer $TOKEN"
-```
-
----
-
-### 2.5 Ver pendientes de blockchain
-
-```bash
-curl http://localhost:3005/api/contracts/pending \
-  -H "Authorization: Bearer $TOKEN"
+```graphql
+query {
+  pendingContracts {
+    contratoId
+    status
+    retryCount
+    lastError
+  }
+}
 ```
 
 ---
 
-## Probar con Postman
+## Errores GraphQL
 
-1. **Authorization** → Type: `Bearer Token` → pegar el token de `npm run token`
-2. **POST** `/api/contracts/register` → Body → `form-data`:
-   - `pdf` → File
-   - `contratoId` → UUID (genera uno nuevo en cada prueba)
-   - `clienteId` → texto (no `clientId`)
-3. **GET** `/api/contracts/:contratoId/verify` con el mismo token
+Los errores incluyen `extensions.code`:
 
----
-
-## Errores comunes
-
-| Error | Causa | Solucion |
-|-------|-------|----------|
-| `UNAUTHORIZED` | Falta header `Authorization` | `npm run token` y agregar `Bearer ...` |
-| `FORBIDDEN` | Token expirado o `JWT_SECRET` distinto | Regenerar token con el `.env` actual |
-| `ALREADY_EXISTS` | Mismo `contratoId` registrado | Usar un UUID nuevo |
-| `VALIDATION_ERROR` | `contratoId` no es UUID valido | Usar formato `550e8400-e29b-41d4-a716-446655440000` |
-| Error IPFS / Pinata | `PINATA_JWT` invalido o gateway privado sin key | Configurar Pinata en `.env` |
-| Blockchain falla | Hardhat node apagado | `npm run node:local` + `npm run deploy:local` |
+| code | Causa |
+|------|-------|
+| `UNAUTHORIZED` | Falta JWT |
+| `FORBIDDEN` | JWT invalido |
+| `VALIDATION_ERROR` | UUID invalido o PDF incorrecto |
+| `ALREADY_EXISTS` | contratoId duplicado |
+| `NOT_FOUND` | Contrato no existe |
+| `IPFS_ERROR` | Fallo Pinata |
+| `BLOCKCHAIN_CONFIG_ERROR` | RPC/CONTRACT_ADDRESS incorrectos |
 
 ---
 
-## Orden recomendado del flujo real
+## Flujo local recomendado
 
-```
-1. npm run node:local          (terminal 1)
-2. npm run deploy:local        (una vez, actualiza CONTRACT_ADDRESS)
-3. npm run dev                 (terminal 2)
-4. npm run token               → copiar JWT
-5. POST /api/contracts/register (PDF + UUID)
-6. GET  /api/contracts/:id/verify
-7. GET  /api/contracts/:id?includeBlockchain=true
+```bash
+npm run node:local      # terminal 1
+npm run setup:local     # terminal 2
+npm run dev             # terminal 3
+npm run token           # copiar JWT
 ```
 
-Cada registro nuevo debe usar un **`contratoId` UUID distinto**.
+Abrir `http://localhost:3005/graphql` → Apollo Sandbox con el token en Headers.
+
+---
+
+## Pruebas en Postman
+
+### 1. Health check (sin token)
+
+| Campo | Valor |
+|-------|-------|
+| Method | `GET` |
+| URL | `http://localhost:3005/health` |
+
+---
+
+### 2. Configurar GraphQL en Postman
+
+1. **New** → **HTTP Request**
+2. Method: **`POST`**
+3. URL: **`http://localhost:3005/graphql`**
+4. Pestaña **Headers**:
+
+| Key | Value |
+|-----|-------|
+| `Content-Type` | `application/json` |
+| `Authorization` | `Bearer <pega_aqui_el_token_de_npm_run_token>` |
+
+5. Pestaña **Body** → **raw** → **JSON**
+
+Postman envia GraphQL asi:
+
+```json
+{
+  "query": "query { ... } o mutation { ... }",
+  "variables": { }
+}
+```
+
+> Tip: tambien puedes usar **Body → GraphQL** en Postman (si tu version lo tiene). URL `http://localhost:3005/graphql` y el mismo header `Authorization`.
+
+---
+
+### 3. Registrar contrato (mutation)
+
+**Paso A — convertir PDF a base64** (terminal):
+
+```bash
+base64 -i contrato.pdf | tr -d '\n' > pdf.b64.txt
+```
+
+Copia el contenido de `pdf.b64.txt`.
+
+**Paso B — Body en Postman (raw JSON):**
+
+```json
+{
+  "query": "mutation Register($input: RegisterContractInput!) { registerContract(input: $input) { message contract { contratoId hashDocumento ipfsCid ipfsUrl downloadUrl status txHash blockNumber } } }",
+  "variables": {
+    "input": {
+      "contratoId": "550e8400-e29b-41d4-a716-446655440010",
+      "clienteId": "cliente_001",
+      "vehiculoId": "vehiculo_001",
+      "reservaId": "reserva_001",
+      "pdfBase64": "PEGA_AQUI_EL_BASE64_SIN_SALTOS_DE_LINEA"
+    }
+  }
+}
+```
+
+Usa un **UUID nuevo** en cada prueba. Click **Send**.
+
+Respuesta esperada (`200`):
+
+```json
+{
+  "data": {
+    "registerContract": {
+      "message": "Contrato registrado exitosamente",
+      "contract": {
+        "contratoId": "550e8400-...",
+        "status": "CONFIRMED",
+        "ipfsCid": "Qm...",
+        "txHash": "0x..."
+      }
+    }
+  }
+}
+```
+
+---
+
+### 4. Consultar contrato (query)
+
+Body → raw JSON:
+
+```json
+{
+  "query": "query GetContract($id: ID!) { contract(contratoId: $id, includeBlockchain: true) { contratoId hashDocumento ipfsCid downloadUrl status txHash clienteId blockchain { hashDocumento registradoPor red } } }",
+  "variables": {
+    "id": "550e8400-e29b-41d4-a716-446655440010"
+  }
+}
+```
+
+---
+
+### 5. Verificar integridad (mutation)
+
+```json
+{
+  "query": "mutation Verify($id: ID!) { verifyContract(contratoId: $id, recalculate: false) { message integro fuente hashDocumento txHash verificadoEn } }",
+  "variables": {
+    "id": "550e8400-e29b-41d4-a716-446655440010"
+  }
+}
+```
+
+---
+
+### 6. Listar contratos (query)
+
+```json
+{
+  "query": "query List { contracts(filter: { status: CONFIRMED }, page: 1, limit: 10) { nodes { contratoId status ipfsCid downloadUrl } pagination { total page totalPages } } }"
+}
+```
+
+---
+
+### 7. Pendientes blockchain (query)
+
+```json
+{
+  "query": "query Pending { pendingContracts { contratoId status retryCount lastError } }"
+}
+```
+
+---
+
+### Errores comunes en Postman
+
+| Problema | Solucion |
+|----------|----------|
+| `"Token de autorizacion requerido"` | Agregar header `Authorization: Bearer ...` |
+| `"pdfBase64 invalido"` | Base64 sin saltos de linea; debe empezar con `%PDF` al decodificar |
+| `"ALREADY_EXISTS"` | Cambiar `contratoId` por un UUID nuevo |
+| Request colgado | Verificar `npm run node:local` activo y `npm run setup:local` ejecutado |
+| `"errors"` en respuesta GraphQL | Revisar `errors[0].extensions.code` y el mensaje |
+
